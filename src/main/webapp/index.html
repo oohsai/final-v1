@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ride App - Login</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 400px; margin: auto; }
+        input, button { width: 100%; padding: 10px; margin: 5px 0; }
+        button { background-color: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        .link { text-align: center; display: block; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h2>Login</h2>
+    <input type="text" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <a href="register.html" class="link">Create an Account</a>
+
+    <script>
+        async function login() {
+            let email = document.getElementById("email").value;
+            let password = document.getElementById("password").value;
+            
+            try {
+                let response = await fetch('api/auth', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({email: email, password: password})
+                });
+                
+                if(response.ok) {
+                    let user = await response.json();
+                    localStorage.setItem("user", JSON.stringify(user));
+                    if(user.role === 'driver') window.location.href = 'driver.html';
+                    else window.location.href = 'rider.html';
+                } else {
+                    alert("Invalid Credentials");
+                }
+            } catch(e) { console.error(e); }
+        }
+    </script>
+</body>
+</html>

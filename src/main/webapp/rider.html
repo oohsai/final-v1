@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rider Dashboard</title>
+    <style>
+        body{font-family: sans-serif; padding: 20px; max-width: 500px; margin: auto;}
+        input, button, select {width: 100%; padding: 10px; margin: 5px 0;}
+        button {background: #007bff; color: white;}
+        .status-box {border: 2px solid #ccc; padding: 20px; margin-top: 20px; background: #f9f9f9; display:none;}
+    </style>
+</head>
+<body>
+    <h1 id="welcome">Rider Dashboard</h1>
+    <button onclick="logout()" style="background: #6c757d;">Logout</button>
+    <hr>
+    
+    <div id="requestForm">
+        <h3>Request a Ride</h3>
+        <input type="text" id="pickup" placeholder="Pickup Location">
+        <input type="text" id="drop" placeholder="Drop Location">
+        <button onclick="requestRide()">Request Ride</button>
+    </div>
+
+    <div id="statusBox" class="status-box">
+        <h3 id="statusText">Looking for driver...</h3>
+        <p id="fareText"></p>
+        
+        <div id="paymentArea" style="display:none;">
+            <button onclick="pay()" style="background: #28a745;">Pay $15.50</button>
+        </div>
+        
+        <div id="ratingArea" style="display:none;">
+            <h4>Rate Driver</h4>
+            <select id="score">
+                <option value="5">5 Stars</option>
+                <option value="4">4 Stars</option>
+            </select>
+            <input type="text" id="comment" placeholder="Optional Comment">
+            <button onclick="submitRating()">Submit Rating</button>
+        </div>
+    </div>
+
+    <script>
+        let user = JSON.parse(localStorage.getItem("user"));
+        if(!user || user.role !== 'rider') window.location.href = 'index.html';
+        document.getElementById("welcome").innerText = "Hello, " + user.full_name;
+
+        let activeRideId = localStorage.getItem("activeRideId");
+        let pollInterval;
+
+        if(activeRideId) {
+            document.getElementById("requestForm").style.display = 'none';
+            document.getElementById("statusBox").style.display = 'block';
+            startPolling();
+        }
+
+        async function requestRide() {
+            let ride = {
+                rider_id: user.user_id,
+                pickup_location: document.getElementById("pickup").value,
+                drop_location: document.getElementById("drop").value
+            };
+
+            let res = await fetch('api/rides', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(ride)
+            });
+
+            if(res.ok) {
+                let createdRide = await res.json();
+                activeRideId = createdRide.ride_id;
+                localStorage.setItem("activeRideId", activeRideId);
+
+                document.getElementById("requestForm").style.display = 'none';
+                document.getElementById("statusBox").style.display = 'block';
+                startPolling();
+            }
+        }
+
+        function startPolling() {
+            pollInterval = setInterval(async () => {
+                let res = await fetch('api/rides?id=' + activeRideId);
+                let ride = await res.json();
+                
+                document.getElementById("statusText").innerText = "Status: " + ride.status.toUpperCase();
+                
+                if(ride.status === 'completed') {
+                    document.getElementById("fareText").innerText = "Fare: $" + ride.fare;
+                    document.getElementById("paymentArea").style.display = 'block';
+                    clearInterval(pollInterval);
+                }
+            }, 3000);
+        }
+
+        async function pay() {
+            let payment = {
+                ride_id: activeRideId,
+                amount: 15.50,
+                method: "credit_card"
+            };
+
+            await fetch('api/payment', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payment)
+            });
+
+            document.getElementById("paymentArea").style.display = 'none';
+            document.getElementById("ratingArea").style.display = 'block';
+            document.getElementById("statusText").innerText = "Status: PAID";
+            alert("Payment Successful!");
+        }
+
+        async function submitRating() {
+            let rating = {
+                ride_id: activeRideId,
+                score: document.getElementById("score").value,
+                comment: document.getElementById("comment").value
+            };
+            
+            await fetch('api/rating', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(rating)
+            });
+
+            alert("Thanks for rating!");
+            localStorage.removeItem("activeRideId");
+            location.reload();
+        }
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'index.html';
+        }
+    </script>
+</body>
+</html>

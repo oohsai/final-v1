@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Driver Dashboard</title>
+    <style>
+        body{font-family: sans-serif; padding: 20px; max-width: 600px; margin: auto;}
+        .card {border: 1px solid #ddd; padding: 15px; margin: 10px 0; background: #f9f9f9;}
+        button {padding: 8px 15px; margin-right: 5px; cursor: pointer;}
+        .btn-green {background: #28a745; color: white;}
+        .btn-blue {background: #007bff; color: white;}
+        .btn-red {background: #dc3545; color: white;}
+    </style>
+</head>
+<body>
+    <h1 id="welcome">Driver Dashboard</h1>
+    <button onclick="logout()">Logout</button>
+    <hr>
+    
+    <div id="controls">
+        <button onclick="loadRequests()">Refresh Requests</button>
+    </div>
+    
+    <div id="rideArea"></div>
+
+    <script>
+        let user = JSON.parse(localStorage.getItem("user"));
+        if(!user || user.role !== 'driver') window.location.href = 'index.html';
+        document.getElementById("welcome").innerText = "Driver: " + user.full_name;
+
+        let currentRideId = localStorage.getItem("currentRideId");
+
+        if(currentRideId) {
+            showActiveRideControls();
+        } else {
+            loadRequests();
+        }
+
+        async function loadRequests() {
+            if(currentRideId) return;
+
+            let res = await fetch('api/rides');
+            let rides = await res.json();
+            let area = document.getElementById("rideArea");
+            area.innerHTML = "<h3>Available Requests</h3>";
+
+            if(rides.length === 0) area.innerHTML += "<p>No rides available.</p>";
+
+            rides.forEach(ride => {
+                let div = document.createElement("div");
+                div.className = "card";
+                div.innerHTML = `
+                    <p><b>From:</b> ${ride.pickup_location} <br> <b>To:</b> ${ride.drop_location}</p>
+                    <button class="btn-green" onclick="acceptRide(${ride.ride_id})">Accept</button>
+                `;
+                area.appendChild(div);
+            });
+        }
+
+        async function acceptRide(rideId) {
+            await updateStatus(rideId, "accepted", user.user_id);
+            localStorage.setItem("currentRideId", rideId);
+            currentRideId = rideId;
+            showActiveRideControls();
+        }
+
+        function showActiveRideControls() {
+            let area = document.getElementById("rideArea");
+            document.getElementById("controls").style.display = 'none';
+            
+            area.innerHTML = `
+                <div class="card" style="background: #e3f2fd;">
+                    <h3>Current Ride (ID: ${currentRideId})</h3>
+                    <p>Status: Accepted / Ongoing</p>
+                    <button class="btn-blue" onclick="updateStatus(${currentRideId}, 'ongoing', 0)">Start Ride</button>
+                    <button class="btn-green" onclick="completeRide(${currentRideId})">Complete Ride</button>
+                    <button class="btn-red" onclick="cancelRide(${currentRideId})">Cancel</button>
+                </div>
+            `;
+        }
+
+        async function completeRide(rideId) {
+            await updateStatus(rideId, "completed", 0);
+            finish();
+        }
+
+        async function cancelRide(rideId) {
+            await updateStatus(rideId, "cancelled", 0);
+            finish();
+        }
+
+        function finish() {
+            localStorage.removeItem("currentRideId");
+            currentRideId = null;
+            document.getElementById("controls").style.display = 'block';
+            alert("Ride Ended.");
+            loadRequests();
+        }
+
+        async function updateStatus(rideId, status, driverId) {
+            let body = { ride_id: rideId, status: status };
+            if(driverId > 0) body.driver_id = driverId;
+
+            await fetch('api/rides', {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)
+            });
+        }
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'index.html';
+        }
+    </script>
+</body>
+</html>
